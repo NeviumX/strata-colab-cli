@@ -20,9 +20,9 @@ bash ./setup-wsl.sh
 colab usage
 ```
 
-Change the GPU, model, ports and other settings in `config.env`, and the SSH connection in `ssh_config`.
+Change the GPU, model, ports and other settings in `config.env`, and the SSH connection in `ssh_config`. To automatically retry until a GPU runtime is available, set `RETRY_UNTIL_ASSIGNED=1` in `config.env` (or `config.local.env`), or run `./up.sh --retry`. To automatically stop and re-allocate when an unexpected GPU is assigned, set `ON_GPU_MISMATCH=retry`.
 
-To use a model other than Qwen3.8-Flash-Next, set `MODEL_FAMILY` and `MODEL` together. For Inkling 2 Mini, write `MODEL_FAMILY=inkling-2-mini` and `MODEL=SQ-20`, for example. Tencent Hy4-Flash uses `MODEL_FAMILY=hy4-flash` and `MODEL=SQ-64`. It needs about 64 GB of RAM, so set `HIGH_MEM=1`. `KV_CACHE` chooses the KV cache format and `DRAFTER` chooses the drafter used for speculative decoding. The values they accept are listed in the comments of `config.env`.
+To use a model other than Qwen3.8-Flash-Next, set `MODEL_FAMILY` and `MODEL` together. For example, Meta Muse-Glimmer 1.5 30B uses `MODEL_FAMILY=glimmer` and `MODEL=GSQ-RCO-IQ3_S` (or `MODEL=''` for auto-selection), and Inkling 2 Mini uses `MODEL_FAMILY=inkling-2-mini` and `MODEL=SQ-20`. Tencent Hy4-Flash uses `MODEL_FAMILY=hy4-flash` and `MODEL=SQ-64`. It needs about 64 GB of RAM, so set `HIGH_MEM=1`. `KV_CACHE` chooses the KV cache format and `DRAFTER` chooses the drafter used for speculative decoding. The values they accept are listed in the comments of `config.env`.
 
 To use a GGUF that the official setup does not download, set `MODEL_REPO` in `config.env` to its Hugging Face repository and `MODEL` to the file's size name. The scripts check that Strata can run the file before downloading it. For a private repository, put `HF_TOKEN` in `config.local.env`.
 

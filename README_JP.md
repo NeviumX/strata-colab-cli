@@ -18,9 +18,9 @@ bash ./setup-wsl.sh
 colab usage
 ```
 
-GPU、モデル、ポートなどは `config.env` で、SSH の接続方法は `ssh_config` で変更できます。
+GPU、モデル、ポートなどは `config.env` で、SSH の接続方法は `ssh_config` で変更できます。GPU の空きが無いときに自動でリトライしたい場合は、`config.env`（または `config.local.env`）で `RETRY_UNTIL_ASSIGNED=1` を設定するか、`./up.sh --retry` を付けて実行します。期待と異なる GPU が割り当てられたときに自動で取り直したい場合は、`ON_GPU_MISMATCH=retry` を指定できます。
 
-Qwen3.8-Flash-Next 以外のモデルを使うときは、`MODEL_FAMILY` と `MODEL` を組み合わせて指定します。Inkling 2 Mini なら `MODEL_FAMILY=inkling-2-mini` と `MODEL=SQ-20` のように書きます。Tencent Hy4-Flash は `MODEL_FAMILY=hy4-flash` と `MODEL=SQ-64` で、64 GB ほどの RAM が要るので `HIGH_MEM=1` にしてください。KV キャッシュの形式は `KV_CACHE` で、先読みに使うドラフターは `DRAFTER` で選べます。書ける値は `config.env` のコメントにあります。
+Qwen3.8-Flash-Next 以外のモデルを使うときは、`MODEL_FAMILY` と `MODEL` を組み合わせて指定します。Meta Muse-Glimmer 1.5 30B なら `MODEL_FAMILY=glimmer` と `MODEL=GSQ-RCO-IQ3_S`（または `MODEL=''` で自動選択）、Inkling 2 Mini なら `MODEL_FAMILY=inkling-2-mini` と `MODEL=SQ-20` のように書きます。Tencent Hy4-Flash は `MODEL_FAMILY=hy4-flash` と `MODEL=SQ-64` で、64 GB ほどの RAM が要るので `HIGH_MEM=1` にしてください。KV キャッシュの形式は `KV_CACHE` で、先読みに使うドラフターは `DRAFTER` で選べます。書ける値は `config.env` のコメントにあります。
 
 公式のセットアップが落とすもの以外の GGUF を使うときは、`config.env` の `MODEL_REPO` に Hugging Face のリポジトリを書き、`MODEL` をそのファイルのサイズ名にします。Strata が動かせる形式かどうかは、ダウンロードの前に確かめます。非公開のリポジトリなら、`config.local.env` に `HF_TOKEN` を書いてください。
 

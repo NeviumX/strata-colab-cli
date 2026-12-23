@@ -266,8 +266,9 @@ PYEOF
 fi
 
 # ---- 起動 ----
-args=(--model "$MODEL" --context "$CONTEXT" --port "$REMOTE_PORT"
+args=(--context "$CONTEXT" --port "$REMOTE_PORT"
       --data-dir "$DATA_DIR" --no-browser --yes)
+[[ -n "$MODEL" ]] && args+=(--model "$MODEL")
 [[ -n "$MODEL_FAMILY" ]] && args+=(--family "$MODEL_FAMILY")
 [[ -n "$GGUF_DIR" ]] && args+=(--gguf-dir "$GGUF_DIR")
 [[ -n "${KV_CACHE:-}" ]] && args+=(--kv "$KV_CACHE")
@@ -285,4 +286,4 @@ cmd+="; echo $(printf '%q' "$EXIT_MARK") | tee -a $(printf '%q' "$REMOTE_LOG"); 
 
 # tmux の中で動かすので、SSH が切れてもサーバーは止まらない
 tmux new-session -d -s "$TMUX_SESSION" bash -c "$cmd"
-rmsg r_started "$MODEL" "$CONTEXT" "$REMOTE_PORT"
+rmsg r_started "${MODEL:-auto}" "$CONTEXT" "$REMOTE_PORT"

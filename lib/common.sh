@@ -25,9 +25,11 @@ MODEL_FILES="${MODEL_FILES:-}"
 MODEL_REVISION="${MODEL_REVISION:-}"
 KV_CACHE="${KV_CACHE:-}"
 DRAFTER="${DRAFTER:-}"
+RETRY_UNTIL_ASSIGNED="${RETRY_UNTIL_ASSIGNED:-0}"
+RETRY_INTERVAL_SEC="${RETRY_INTERVAL_SEC:-30}"
 
 # setup.sh が受け付ける値。違う値を書くと setup.sh が Colab 側で落ちるので、送る前に手元で確かめる
-KV_CACHE_CHOICES=(int8 q4_0 k8v4 fp16 fp8 k8v8)
+KV_CACHE_CHOICES=(int8 q4_0 k8v4 fp16 fp8 k8v8 bf16 q8_0 auto q5_0 q4_1 nvfp4)
 DRAFTER_CHOICES=(mtp dflash2 dfly2 dspark off)
 
 # ssh_config が $COLAB_SESSION を参照する
@@ -96,6 +98,12 @@ check_choice() {
     [[ -z "$value" ]] && return 0
     for c in "$@"; do [[ "$value" == "$c" ]] && return 0; done
     die "$(msg bad_choice "$name" "$value" "$*")"
+}
+
+validate_runtime_config() {
+    check_choice RETRY_UNTIL_ASSIGNED "$RETRY_UNTIL_ASSIGNED" 0 1
+    check_choice ON_GPU_MISMATCH "$ON_GPU_MISMATCH" ask stop retry continue
+    [[ "$RETRY_INTERVAL_SEC" =~ ^[1-9][0-9]*$ ]] || die "$(msg bad_positive_int RETRY_INTERVAL_SEC "$RETRY_INTERVAL_SEC")"
 }
 
 remote_healthy() {
@@ -176,6 +184,89 @@ wait_ssh() {
         sleep 10
     done
     die "$(msg ssh_failed)"
+}
+
+check_gpu() {
+    local gpu want="$EXPECT_GPU_REGEX"
+    gpu="$(rssh "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader" 2>/dev/null | head -n 1 || true)"
+    log "$(msg gpu_line "${gpu:-$(msg gpu_unknown)}")"
+    if [[ -z "$want" ]]; then
+        [[ "$GPU" == G4 ]] && return 0
+        want="$GPU"
+    fi
+    [[ "$gpu" =~ $want ]] && return 0
+
+    warn "$(msg gpu_mismatch "$want")"
+    local ans
+    case "$ON_GPU_MISMATCH" in
+        continue) return 0 ;;
+        retry)
+            warn "$(msg gpu_mismatch_retrying "$RETRY_INTERVAL_SEC")"
+            stop_master
+            colab stop -s "$COLAB_SESSION" || true
+            return 2
+            ;;
+        stop) ans=n ;;
+        *) read -r -p "$(msg gpu_continue_prompt)" ans || ans=n ;;
+    esac
+    [[ "$ans" =~ ^[yY] ]] && return 0
+
+    log "$(msg stopping_to_save)"
+    stop_master
+    colab stop -s "$COLAB_SESSION" || true
+    die "$(msg gpu_aborted)"
+}
+
+# ランタイムを作成（または既存を再利用）し、SSH 接続と GPU 確認まで完了させる。
+# RETRY_UNTIL_ASSIGNED=1 のときは GPU を確保できるまで RETRY_INTERVAL_SEC 間隔で繰り返す。
+ensure_runtime() {
+    local new_args=(-s "$COLAB_SESSION" --gpu "$GPU")
+    [[ "$HIGH_MEM" == 1 ]] && new_args+=(--high-mem)
+
+    local attempt=0 out rc gpu_rc
+    while true; do
+        if session_exists; then
+            log "$(msg runtime_exists "$COLAB_SESSION")"
+        else
+            attempt=$((attempt + 1))
+            # 前のランタイムへの共有 SSH 接続が残っていたら閉じる
+            stop_master
+            if (( attempt == 1 )); then
+                log "$(msg runtime_creating "colab new ${new_args[*]}")"
+            fi
+            rc=0
+            out="$(colab new "${new_args[@]}" 2>&1)" || rc=$?
+            # Ctrl+C 等のシグナル終了は即座に抜ける
+            if (( rc >= 128 )); then
+                exit "$rc"
+            fi
+            if (( rc != 0 )); then
+                if [[ -n "${out//[[:space:]]/}" ]]; then
+                    printf '%s\n' "$out" | tail -n 5 | sed 's/^/    /' >&2
+                fi
+                if [[ "$RETRY_UNTIL_ASSIGNED" != 1 ]]; then
+                    die "$(msg runtime_create_failed "$GPU")"
+                fi
+                warn "$(msg runtime_retry_wait "$GPU" "$attempt" "$RETRY_INTERVAL_SEC")"
+                sleep "$RETRY_INTERVAL_SEC"
+                continue
+            fi
+            [[ -n "$out" ]] && printf '%s\n' "$out"
+            if (( attempt > 1 )); then
+                log "$(msg runtime_assigned_after_retry "$attempt")"
+            fi
+        fi
+
+        log "$(msg ssh_connecting)"
+        wait_ssh
+        gpu_rc=0
+        check_gpu || gpu_rc=$?
+        if (( gpu_rc == 2 )); then
+            sleep "$RETRY_INTERVAL_SEC"
+            continue
+        fi
+        return "$gpu_rc"
+    done
 }
 
 # ---- 共有 SSH 接続のトンネル ----
